@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Resource Tracker - GramSeva</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome & Lucide Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Leaflet Maps (Free OpenSource Map) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        /* Map Container Height */
+        #map { height: 400px; width: 100%; border-radius: 0.75rem; z-index: 1; }
+        
+        /* Blinking Dot Animation for Live Status */
+        .blink { animation: blinker 1.5s linear infinite; }
+        @keyframes blinker { 50% { opacity: 0; } }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans text-gray-800">
+
+    <!-- NAVIGATION -->
+    <nav class="bg-green-700 text-white shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2 cursor-pointer" onclick="window.location.href='index.html'">
+                <i class="fas fa-arrow-left"></i>
+                <span class="text-xl font-bold tracking-wide">Back to Home</span>
+            </div>
+            <div class="flex items-center gap-2 bg-green-800 px-3 py-1 rounded-full text-sm">
+                <span class="w-2 h-2 bg-red-500 rounded-full blink"></span>
+                <span>Live Updates Active</span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT GRID -->
+    <div class="container mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- LEFT PANEL: HOSPITAL CARDS (Scrollable) -->
+        <div class="lg:col-span-2 space-y-6">
+            
+            <!-- Header -->
+            <div class="flex justify-between items-end">
+                <div>
+                    <h1 class="text-3xl font-bold text-gray-900">Nearby Medical Centers</h1>
+                    <p class="text-gray-500 mt-1">Centralized tracking of blood, oxygen, and ICU beds.</p>
+                </div>
+                <button onclick="location.reload()" class="text-green-600 hover:text-green-800 text-sm font-semibold">
+                    <i class="fas fa-sync-alt"></i> Refresh Data
+                </button>
+            </div>
+
+            <!-- FILTERS -->
+            <div class="flex gap-2 overflow-x-auto pb-2">
+                <button class="bg-gray-800 text-white px-4 py-2 rounded-full text-sm whitespace-nowrap">All</button>
+                <button class="bg-white border border-gray-200 text-gray-700 px-4 py-2 rounded-full text-sm whitespace-nowrap hover:bg-gray-50">Hospitals</button>
+                <button class="bg-white border border-gray-200 text-gray-700 px-4 py-2 rounded-full text-sm whitespace-nowrap hover:bg-gray-50">Blood Banks</button>
+                <button class="bg-white border border-gray-200 text-gray-700 px-4 py-2 rounded-full text-sm whitespace-nowrap hover:bg-gray-50">Oxygen Depots</button>
+            </div>
+
+            <!-- DYNAMIC CARDS CONTAINER -->
+            <div id="cards-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- JS will inject cards here -->
+            </div>
+            
+            <div class="text-center mt-4">
+                <button class="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700 transition shadow-lg shadow-blue-200">
+                    See More Results
+                </button>
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL: MAP & LOCATION (Sticky) -->
+        <div class="lg:col-span-1 space-y-6">
+            
+            <!-- Location Card -->
+            <div class="bg-red-50 border border-red-100 rounded-xl p-4 flex items-start gap-3">
+                <div class="bg-white p-2 rounded-full text-red-500 shadow-sm">
+                    <i data-lucide="map-pin"></i>
+                </div>
+                <div>
+                    <p class="text-xs text-red-600 font-bold uppercase tracking-wide">Current Location</p>
+                    <h3 class="text-lg font-bold text-gray-900">Bengaluru, Karnataka</h3>
+                    <p class="text-xs text-gray-500 mt-1">Lat: 12.9716° N, Long: 77.5946° E</p>
+                </div>
+            </div>
+
+            <!-- Interactive Map -->
+            <div class="bg-white p-2 rounded-xl shadow-md border border-gray-200">
+                <div id="map"></div>
+                <p class="text-xs text-center text-gray-400 mt-2">Showing facilities within 10km radius</p>
+            </div>
+
+            <!-- Legend -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+                <h4 class="font-bold text-gray-800 mb-3">Resource Legend</h4>
+                <div class="space-y-2 text-sm">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 bg-green-100 border border-green-500 rounded-full"></span>
+                        <span class="text-gray-600">High Availability (>50 units)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 bg-yellow-100 border border-yellow-500 rounded-full"></span>
+                        <span class="text-gray-600">Limited Stock (<10 units)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 bg-red-100 border border-red-500 rounded-full"></span>
+                        <span class="text-gray-600">Critical / Out of Stock</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL FOR DETAILS (Hidden by default) -->
+    <div id="detailsModal" class="fixed inset-0 bg-black bg-opacity-50 z-[100] hidden flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-lg mx-4 overflow-hidden shadow-2xl transform transition-all">
+            <!-- Modal Header -->
+            <div class="bg-green-700 p-4 flex justify-between items-center">
+                <h3 class="text-white font-bold text-lg" id="modalTitle">Hospital Details</h3>
+                <button onclick="closeModal()" class="text-green-100 hover:text-white">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <!-- Modal Body -->
+            <div class="p-6 space-y-4">
+                <div class="flex items-start gap-4">
+                    <div class="bg-green-100 p-3 rounded-lg">
+                        <i class="fas fa-hospital text-green-600 text-2xl"></i>
+                    </div>
+                    <div>
+                        <h2 id="modal-hospital-name" class="text-2xl font-bold text-gray-900">City General</h2>
+                        <p id="modal-address" class="text-gray-500 text-sm">123 Health Blvd</p>
+                        <div class="flex items-center gap-1 text-yellow-500 text-sm mt-1">
+                            <i class="fas fa-star"></i>
+                            <span id="modal-rating" class="font-bold text-gray-700">4.5</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <hr>
+
+                <!-- Resources Grid -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-red-50 p-3 rounded-lg border border-red-100">
+                        <p class="text-xs text-red-600 font-bold uppercase">Blood Bank</p>
+                        <p id="modal-blood" class="font-medium text-gray-800 mt-1">A+, B+ Available</p>
+                    </div>
+                    <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                        <p class="text-xs text-blue-600 font-bold uppercase">Oxygen (O2)</p>
+                        <p id="modal-oxygen" class="font-medium text-gray-800 mt-1">45 Cylinders</p>
+                    </div>
+                </div>
+
+                <button class="w-full bg-green-600 text-white py-3 rounded-xl font-bold hover:bg-green-700 transition flex justify-center items-center gap-2">
+                    <i class="fas fa-phone-alt"></i> <span id="modal-contact">Call Now</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // --- DATASET ---
+        const hospitals = [
+            {
+                id: 1,
+                name: "City General Hospital",
+                rating: 4.5,
+                reviews: 532,
+                address: "123 Health Blvd, Downtown",
+                bloodStatus: "Low", // Status logic handled in render
+                oxygenStatus: "Good",
+                distance: "3.5 km",
+                type: "Hospital",
+                lat: 12.9716, lng: 77.5946,
+                contact: "080-12345678",
+                bloodDetails: "Only AB+ Available",
+                oxygenCount: 80
+            },
+            {
+                id: 2,
+                name: "Saint Jude's Blood Bank",
+                rating: 4.8,
+                reviews: 980,
+                address: "789 Donor Loop, South Dist",
+                bloodStatus: "Good",
+                oxygenStatus: "Low",
+                distance: "8.9 km",
+                type: "Blood Bank",
+                lat: 12.9816, lng: 77.6046,
+                contact: "080-87654321",
+                bloodDetails: "All Groups Available",
+                oxygenCount: 5
+            },
+            {
+                id: 3,
+                name: "Sunrise Trauma Center",
+                rating: 4.1,
+                reviews: 128,
+                address: "456 Emergency Way, East",
+                bloodStatus: "Low",
+                oxygenStatus: "Low",
+                distance: "6.1 km",
+                type: "Trauma Center",
+                lat: 12.9616, lng: 77.5846,
+                contact: "080-11223344",
+                bloodDetails: "Critical Shortage",
+                oxygenCount: 2
+            },
+            {
+                id: 4,
+                name: "Metro Care Hospital",
+                rating: 3.9,
+                reviews: 45,
+                address: "901 Life Lane, North End",
+                bloodStatus: "Low",
+                oxygenStatus: "Good",
+                distance: "10.2 km",
+                type: "Hospital",
+                lat: 12.9916, lng: 77.5746,
+                contact: "080-99887766",
+                bloodDetails: "O+ Urgent Need",
+                oxygenCount: 120
+            }
+        ];
+
+        // --- RENDER CARDS FUNCTION ---
+        function renderCards() {
+            const container = document.getElementById('cards-container');
+            container.innerHTML = '';
+
+            hospitals.forEach(h => {
+                // Logic for Badge Colors
+                const bloodClass = h.bloodStatus === 'Good' ? 'bg-green-100 text-green-700 border-green-200' : 'bg-red-100 text-red-700 border-red-200';
+                const oxygenClass = h.oxygenStatus === 'Good' ? 'bg-green-100 text-green-700 border-green-200' : 'bg-red-100 text-red-700 border-red-200';
+                const iconBg = h.type === 'Blood Bank' ? 'bg-red-500' : 'bg-green-500';
+
+                // Using Template Literals (Backticks) correctly!
+                const cardHTML = `
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition relative overflow-hidden group">
+                        <div class="flex items-start gap-4">
+                            <!-- Icon Box -->
+                            <div class="${iconBg} text-white w-14 h-14 rounded-xl flex items-center justify-center text-2xl shadow-sm shrink-0">
+                                <i class="fas ${h.type === 'Blood Bank' ? 'fa-tint' : 'fa-hospital'}"></i>
+                            </div>
+                            
+                            <!-- Content -->
+                            <div class="flex-1">
+                                <h3 class="text-lg font-bold text-gray-900 leading-tight">${h.name}</h3>
+                                <div class="flex items-center gap-1 text-sm mt-1 text-gray-600">
+                                    <i class="fas fa-star text-yellow-400 text-xs"></i>
+                                    <span class="font-bold text-gray-800">${h.rating}</span>
+                                    <span class="text-xs">(${h.reviews} reviews)</span>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-1 truncate w-48">${h.address}</p>
+
+                                <!-- Tags -->
+                                <div class="flex gap-2 mt-3">
+                                    <span class="px-2 py-1 rounded-md text-xs font-bold border flex items-center gap-1 ${bloodClass}">
+                                        <i class="fas fa-tint"></i> ${h.bloodStatus === 'Good' ? 'Blood Avail' : 'Low Blood'}
+                                    </span>
+                                    <span class="px-2 py-1 rounded-md text-xs font-bold border flex items-center gap-1 ${oxygenClass}">
+                                        <i class="fas fa-lungs"></i> ${h.oxygenStatus === 'Good' ? 'Good O2' : 'Low O2'}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Distance Badge -->
+                        <div class="absolute top-4 right-4 bg-blue-50 text-blue-600 px-2 py-1 rounded-lg text-xs font-bold border border-blue-100">
+                            ${h.distance}
+                        </div>
+
+                        <!-- View Details Button -->
+                        <button onclick="openModal(${h.id})" class="mt-4 w-full border border-gray-200 py-2 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-50 transition">
+                            View Details
+                        </button>
+                    </div>
+                `;
+                container.innerHTML += cardHTML;
+            });
+        }
+
+        // --- MAP INITIALIZATION (Using Leaflet) ---
+        function initMap() {
+            // Default Center: Bangalore
+            const map = L.map('map').setView([12.9716, 77.5946], 12);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Add Markers
+            hospitals.forEach(h => {
+                L.marker([h.lat, h.lng])
+                 .addTo(map)
+                 .bindPopup(`<b>${h.name}</b><br>${h.type}`);
+            });
+        }
+
+        // --- MODAL LOGIC ---
+        const modal = document.getElementById('detailsModal');
+
+        function openModal(id) {
+            const data = hospitals.find(h => h.id === id);
+            if(!data) return;
+
+            // Populate Data safely
+            document.getElementById('modal-hospital-name').textContent = data.name;
+            document.getElementById('modal-address').textContent = data.address;
+            document.getElementById('modal-rating').textContent = data.rating;
+            document.getElementById('modal-contact').textContent = "Call " + data.contact;
+            document.getElementById('modal-blood').textContent = data.bloodDetails;
+            document.getElementById('modal-oxygen').textContent = data.oxygenCount + " Units Available";
+            
+            // Colors for Modal Status
+            document.getElementById('modal-blood').className = data.bloodStatus === 'Good' 
+                ? "font-medium text-green-700 mt-1" 
+                : "font-medium text-red-600 mt-1";
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+
+        // Close modal on outside click
+        modal.addEventListener('click', (e) => {
+            if(e.target === modal) closeModal();
+        });
+
+        // Run functions on load
+        renderCards();
+        initMap();
+
+    </script>
+</body>
+</html>
